@@ -34,7 +34,7 @@ struct GrabGameInitialView: View {
         ZStack {
             Color(hex: "#000")
                 .ignoresSafeArea()
-            GrabEntryScreen(loader: .init(resourceURL: gameResourceURL))
+            GrabEntryScreen(loader: GrabWebLoader(resourceURL: gameResourceURL))
         }
     }
 }

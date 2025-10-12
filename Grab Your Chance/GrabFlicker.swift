@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 // MARK: - Протоколы и расширения
@@ -78,40 +79,34 @@ extension UIColor {
 
 // MARK: - Представление веб-вида
 
-struct GrabWebViewBox: UIViewRepresentable {
+struct GrabWebViewBox: UIViewControllerRepresentable {
     // MARK: - Свойства
 
     @ObservedObject var loader: GrabWebLoader
+    var defaultOrientations: UIInterfaceOrientationMask = .landscape
 
     // MARK: - Координатор
 
     func makeCoordinator() -> GrabWebCoordinator {
         GrabWebCoordinator { [weak loader] status in
-            DispatchQueue.main.async {
-                loader?.state = status
-            }
+            loader?.publish(status)
         }
     }
 
     // MARK: - Создание представления
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIViewController(context: Context) -> GrabBaseWebViewController {
         let configuration = createWebViewConfiguration()
-        let webView = WKWebView(frame: .zero, configuration: configuration)
-
-        setupWebViewAppearance(webView)
-        setupContainerView(with: webView)
-
-        webView.navigationDelegate = context.coordinator
-        webView.uiDelegate = context.coordinator
-        loader.attachWebView { webView }
-
-        return webView
+        return GrabBaseWebViewController(
+            defaultOrientations: defaultOrientations,
+            loader: loader,
+            coordinator: context.coordinator,
+            configuration: configuration
+        )
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {
-        // Here you can update the WKWebView as needed, e.g., reload content when the loader changes.
-        // For now, this can be left empty or you can update it as per loader's state if needed.
+    func updateUIViewController(_ uiViewController: GrabBaseWebViewController, context: Context) {
+        // Left intentionally blank; loader drives updates.
     }
 
     // MARK: - Приватные методы настройки
@@ -129,44 +124,10 @@ struct GrabWebViewBox: UIViewRepresentable {
         preferences.allowsContentJavaScript = true
         configuration.defaultWebpagePreferences = preferences
 
-        // Дополнительные настройки для камеры
+        // Additional tuning for smoother loading
         configuration.suppressesIncrementalRendering = false
-        configuration.processPool = WKProcessPool()
 
         return configuration
-    }
-
-    private func setupWebViewAppearance(_ webView: WKWebView) {
-        webView.isOpaque = false
-        webView.scrollView.bounces = false
-        webView.scrollView.isScrollEnabled = true
-        webView.allowsBackForwardNavigationGestures = true
-
-        // Важные настройки для работы с камерой
-        webView.configuration.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
-        webView.configuration.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
-    }
-
-    private func setupContainerView(with webView: WKWebView) {
-        let containerView = GradientContainerView()
-        containerView.addSubview(webView)
-
-        webView.frame = containerView.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    }
-
-    private func clearWebsiteData() {
-        let dataTypes: Set<String> = [
-            .diskCache,
-            .memoryCache,
-            .cookies,
-            .localStorage,
-        ]
-
-        WKWebsiteDataStore.default().removeData(
-            ofTypes: dataTypes,
-            modifiedSince: .distantPast
-        ) {}
     }
 }
 

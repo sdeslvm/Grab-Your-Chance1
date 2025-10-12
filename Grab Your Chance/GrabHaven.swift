@@ -22,7 +22,7 @@ protocol ProgressMonitoring {
 final class GrabWebLoader: NSObject, ObservableObject, WebLoadable, ProgressMonitoring {
     // MARK: - Свойства
 
-    @Published var state: GrabWebStatus = .standby
+  @Published var state: GrabWebStatus = .standby
 
     let resource: URL
     private var cancellables = Set<AnyCancellable>()
@@ -51,7 +51,7 @@ final class GrabWebLoader: NSObject, ObservableObject, WebLoadable, ProgressMoni
         case (true, .noConnection):
             triggerLoad()
         case (false, _):
-            state = .noConnection
+            publish(.noConnection)
         default:
             break
         }
@@ -64,7 +64,7 @@ final class GrabWebLoader: NSObject, ObservableObject, WebLoadable, ProgressMoni
         guard let webView = webViewProvider?() else { return }
 
         let request = URLRequest(url: resource, timeoutInterval: 12)
-        state = .progressing(progress: 0)
+        publish(.progressing(progress: 0))
 
         webView.navigationDelegate = self
         webView.load(request)
@@ -73,13 +73,13 @@ final class GrabWebLoader: NSObject, ObservableObject, WebLoadable, ProgressMoni
 
     // MARK: - Методы мониторинга
 
-    /// Наблюдение за прогрессом загрузки
     func observeProgression() {
         progressPublisher
             .removeDuplicates()
             .sink { [weak self] progress in
-                guard let self else { return }
-                self.state = progress < 1.0 ? .progressing(progress: progress) : .finished
+                guard let self = self else { return }
+                let newState: GrabWebStatus = progress < 1.0 ? .progressing(progress: progress) : .finished
+                self.publish(newState)
             }
             .store(in: &cancellables)
     }
@@ -97,7 +97,6 @@ final class GrabWebLoader: NSObject, ObservableObject, WebLoadable, ProgressMoni
 // MARK: - Расширение для обработки навигации
 
 extension GrabWebLoader: WKNavigationDelegate {
-    /// Обработка ошибок при навигации
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         handleNavigationError(error)
     }
@@ -114,7 +113,7 @@ extension GrabWebLoader: WKNavigationDelegate {
 
     /// Обобщенный метод обработки ошибок навигации
     private func handleNavigationError(_ error: Error) {
-        state = .failure(reason: error.localizedDescription)
+        publish(.failure(reason: error.localizedDescription))
     }
 }
 
@@ -125,5 +124,19 @@ extension GrabWebLoader {
     convenience init?(urlString: String) {
         guard let url = URL(string: urlString) else { return nil }
         self.init(resourceURL: url)
+    }
+
+    func publish(_ newState: GrabWebStatus) {
+        updateState(newState)
+    }
+}
+
+// MARK: - Private helpers
+
+private extension GrabWebLoader {
+    func updateState(_ newState: GrabWebStatus) {
+        DispatchQueue.main.async {
+            self.state = newState
+        }
     }
 }
